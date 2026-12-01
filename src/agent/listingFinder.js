@@ -52,7 +52,7 @@ export function createListingFinder({ ai = null, fetchImpl = fetchPage, allowPri
       const u = new URL(url)
       if (u.origin === origin && !(await allowed(origin, u.pathname + u.search))) return null
       const page = await fetchImpl(url, { timeoutMs: 15_000, allowPrivate }).catch(() => null)
-      const found = page && looksLikeListing(page) ? publicListingUrl(page.url || url) : null // a login redirect is not a listing
+      const found = page && looksLikeListing(page) ? publicListingUrl(page.url || url, platform.url) : null // a login redirect is not a listing
       return found ? { url: found, how } : null
     }
     for (const p of PATHS) { const hit = await check(origin + p, 'listing URL'); if (hit) return hit }

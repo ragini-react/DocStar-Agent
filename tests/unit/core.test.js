@@ -100,6 +100,29 @@ test('boot after a crash while running comes back paused', () => {
   assert.equal(orchestrator.state(), 'paused')
 })
 
+test('after a restart, automation resumes by itself', async () => {
+  const { db, orchestrator, restore } = setup()
+  db.prepare(`UPDATE system_settings SET value = 'running' WHERE key = 'automation_state'`).run()
+  orchestrator.boot()
+  assert.equal(orchestrator.state(), 'paused')
+  await orchestrator.autoResume()
+  orchestrator.stop(); orchestrator.shutdown()
+  restore()
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM activity_logs WHERE event = 'automation_auto_resumed'`).get().n, 1)
+})
+
+test('a pause by a person before auto-resume is respected; a stopped agent is never auto-started', async () => {
+  const { db, orchestrator, restore } = setup()
+  db.prepare(`UPDATE system_settings SET value = 'running' WHERE key = 'automation_state'`).run()
+  orchestrator.boot()
+  await orchestrator.resume(); orchestrator.pause() // a person resumed, then paused
+  assert.equal(await orchestrator.autoResume(), 'paused')
+  orchestrator.stop()
+  assert.equal(await orchestrator.autoResume(), 'stopped')
+  orchestrator.shutdown()
+  restore()
+})
+
 test('needs-you hand-off and resume', async () => {
   const { db, orchestrator, platforms, restore } = setup()
   const { platform } = platforms.create({ name: 'C', url: 'c.io' })

@@ -7,36 +7,51 @@ import { BRAND, SITE_URL } from './brand.js'
 
 const CATEGORIES = ['saas_directory', 'ai_tools', 'dev_tools', 'api_docs', 'docs_software', 'startup', 'product_listing', 'reviews', 'company_directory', 'business_profile']
 
-// Rotated one per run, so successive runs widen the search instead of repeating it.
-export const QUERIES = [
-  'free SaaS directories that accept new software product submissions',
-  'AI tool directories with a free "submit your tool" page',
-  'developer tool directories and lists that accept free submissions (APIs, dev tools)',
-  'API directories and API documentation tool listings where a product can be submitted for free',
-  'documentation software and knowledge base software directories with free listings',
-  'startup directories and launch platforms with a free submission option',
-  'software alternatives / comparison sites where anyone can add a product for free',
-  'MCP server directories and registries that accept submissions',
-  'open developer communities where a product or project page can be created for free',
-  'technology company directories and business profile sites with a free company profile',
-  // Wider net: the first ten are exhausted after a few weeks of hourly runs.
-  'awesome lists on GitHub for API tools, developer tools or MCP servers that accept pull requests',
-  'AI agent tool directories and agent marketplaces that list developer tools for free',
-  'newsletter and blog "submit your tool" pages for developer tools and AI products',
-  'product launch sites similar to Product Hunt that are free (BetaList alternatives, launch boards)',
-  'SaaS review and comparison sites with a free vendor profile for software companies',
-  'open source and developer tool listings: package registries, plugin marketplaces and integration directories',
-  'LLM and generative AI tool directories that list tools for developers',
-  'API marketplaces and API hubs where a company can list its API or developer platform for free',
-  'documentation tools and technical writing tool directories, lists and roundups that accept suggestions',
-  'regional startup directories (India, Europe, Asia) with free startup or product profiles',
-  'no-code and low-code tool directories that accept developer platform listings',
-  'Chrome extension, VS Code extension and IDE plugin directories for developer tools',
-  'developer communities where companies can publish a company page or project showcase for free',
-  'Model Context Protocol server lists, MCP marketplaces and registries for AI agents',
-  'B2B software marketplaces with free listings for SaaS companies',
-  'Indie hacker and maker communities with a free product page or showcase'
+// Rotated one per run, so successive runs widen the search instead of repeating it. Only places where a SaaS / AI /
+// MCP / developer product gets a public page with a link: no extension stores, package registries, plugin hubs,
+// GitHub pull-request lists or regional startup databases (they made up most rejections in Nov 2026).
+const SEARCHES = [
+  ['free SaaS directories that accept new software product submissions with a link to the website', 'saas_directory'],
+  ['AI tool directories with a free "submit your tool" page (like There\'s An AI For That, Futurepedia)', 'ai_tools'],
+  ['developer tool directories that accept free submissions and link to the product (like StackShare, LibHunt, DevHunt)', 'dev_tools'],
+  ['API directories and API marketplaces where a company can list its API platform for free', 'api_docs'],
+  ['documentation software and API documentation tool directories with free vendor listings', 'docs_software'],
+  ['MCP server directories, registries and marketplaces that accept submissions through a web form', 'dev_tools'],
+  ['software alternatives and comparison sites where anyone can add a product for free (like AlternativeTo, SaaSHub)', 'product_listing'],
+  ['product launch sites similar to Product Hunt that are free (BetaList alternatives, Microlaunch, Fazier, launch boards)', 'startup'],
+  ['SaaS review sites with a free vendor profile for software companies (like G2, Capterra, GetApp, SourceForge)', 'reviews'],
+  ['AI agent tool directories and agent marketplaces that list developer tools for free', 'ai_tools'],
+  ['LLM and generative AI developer tool directories with a free submission form', 'ai_tools'],
+  ['developer platforms where a company can publish a public product page or blog post linking its website (like DEV, Hashnode)', 'dev_tools'],
+  ['B2B SaaS marketplaces with free listings for software companies', 'saas_directory'],
+  ['indie hacker and maker communities with a free product page', 'startup'],
+  ['"submit your tool" pages of newsletters and blogs about developer tools and AI products', 'product_listing'],
+  ['Model Context Protocol server lists with a public page per server that links to the vendor', 'dev_tools'],
+  ['no-code, low-code and automation tool directories that accept developer platform listings', 'product_listing'],
+  ['technical writing and docs-as-code tool directories and resource lists with a submit form', 'docs_software']
 ]
+export const QUERIES = SEARCHES.map(([q]) => q)
+const QUERY_CATEGORY = SEARCHES.map(([, c]) => c)
+
+// Kinds of site that never give DocStar a listing page with a link: the agent cannot use them (pull requests,
+// package uploads) or they are for a different kind of product (browser/editor extensions, regional startup databases).
+const IRRELEVANT = [
+  [/(^|\.)(github\.com|gitlab\.com|bitbucket\.org)$/i, 'a code repository (pull-request list)'],
+  [/(^|\.)(pypi\.org|npmjs\.com|packagist\.org|rubygems\.org|crates\.io|nuget\.org|pkg\.go\.dev|brew\.sh|central\.sonatype\.com|melpa\.org|packagecontrol\.io)$/i, 'a package registry'],
+  [/(^|\.)(chromewebstore\.google\.com|addons\.mozilla\.org|addons\.opera\.com|microsoftedge\.microsoft\.com|marketplace\.visualstudio\.com|open-vsx\.org|plugins\.jetbrains\.com|vimawesome\.com|dotfyle\.com|marketplace\.eclipse\.org|plugins\.jenkins\.io)$/i, 'an extension or plugin store'],
+  [/(^|\.)(stackoverflow\.com|reddit\.com|news\.ycombinator\.com|quora\.com)$/i, 'a forum'],
+  [/(^|\.)(startupindia\.gov\.in|magnitt\.com|startbase\.com|startupticker\.ch|startupxplore\.com|wamda\.com|tech\.eu|kr-asia\.com|e27\.co|crunchbase\.com)$/i, 'a regional startup database or news site']
+]
+const IRRELEVANT_NAME = /\b(add-?ons?|extensions?|plugin (hub|portal|directory|marketplace)|package (registry|index)|awesome[ -])\b/i
+
+/** Pure: why a candidate is not worth recording, or null when it may fit. */
+export function irrelevantReason({ name = '', homepage = '' } = {}) {
+  let host = ''
+  try { host = new URL(/^https?:\/\//i.test(homepage) ? homepage : `https://${homepage}`).hostname.replace(/^www\./i, '') } catch { return 'no valid URL' }
+  for (const [re, why] of IRRELEVANT) if (re.test(host)) return why
+  if (IRRELEVANT_NAME.test(name)) return 'an extension, plugin or package list'
+  return null
+}
 
 const SEARCH_UNAVAILABLE = /no remaining credits|couldn.?t (complete|perform|run) the (web )?search|unable to (search|access the web)|search (service|tool) is (unavailable|not available)/i
 // Public, community-maintained lists of places to post a product (read as plain files).
@@ -56,8 +71,6 @@ export function listEntries(md) {
   return out
 }
 
-const QUERY_CATEGORY = ['saas_directory', 'ai_tools', 'dev_tools', 'api_docs', 'docs_software', 'startup', 'product_listing', 'dev_tools', 'dev_tools', 'company_directory',
-  'dev_tools', 'ai_tools', 'product_listing', 'startup', 'reviews', 'dev_tools', 'ai_tools', 'api_docs', 'docs_software', 'startup', 'product_listing', 'dev_tools', 'dev_tools', 'dev_tools', 'saas_directory', 'startup']
 
 /** Pure fallback: entries of a markdown list → { name, homepage, submit_url }. */
 export function parseCandidates(text, category) {
@@ -107,7 +120,7 @@ export function createDiscovery({ db, ai, platforms, activity }) {
         const d = r.message.match(/\(([^)\s]+)\)/)?.[1]
         if (d && !known.includes(d)) known.push(d)
       }
-      const exclude = `Exclude: link farms, PBNs, "submit to 1000 directories" services, sites that only sell paid listings, forums or subreddits where posting a link would be spam, and these already-known domains: ${known.slice(0, 300).join(', ') || 'none'}.`
+      const exclude = `Exclude: GitHub awesome lists, package registries, browser/IDE extension and plugin stores, regional startup databases, news sites, link farms, PBNs, "submit to 1000 directories" services, sites that only sell paid listings, forums or subreddits where posting a link would be spam, and these already-known domains: ${known.slice(0, 300).join(', ') || 'none'}.`
       // 1. Web search, in plain text (the path where viaSocket's search runs), structured in a second call.
       let source = 'web search'
       const found = await ai.text({
@@ -183,6 +196,8 @@ ${exclude}`,
       for (const c of items.slice(0, batch)) {
         let norm
         try { norm = normalizeUrl(c.homepage) } catch { continue }
+        const why = irrelevantReason(c)
+        if (why) { activity.info('discovery_irrelevant', `${c.name} (${norm.domain}) skipped: ${why}`); continue }
         if (known.includes(norm.domain)) { alreadyKnown++; continue }
         let page
         try { page = await fetchPage(norm.url, { timeoutMs: 15_000 }) } catch (e) {

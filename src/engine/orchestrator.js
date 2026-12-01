@@ -51,6 +51,8 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
   let scheduling = false
   let idleNoted = null
   let chromeDownNoted = false
+  let resumeAfterBoot = false
+  let resumeTimer = null
   const hooks = { onStart: null, onIdle: null, onStateChange: null }
 
   const state = () => getSetting(db, 'automation_state', 'stopped')
@@ -389,8 +391,10 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
     boot() {
       recoverLeases()
       if (state() === 'running') {
+        // Paused until the server is up and Chrome answers; autoResume() then continues without a person.
         setState('paused')
-        activity.warn('automation_paused', 'Server restarted while automation was running: paused. Press Resume to continue.')
+        resumeAfterBoot = true
+        activity.warn('automation_paused', 'Server restarted while automation was running: resuming automatically once the browser is ready.')
       }
       beat()
       heartbeat = setInterval(beat, HEARTBEAT_MS)
@@ -409,6 +413,7 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
       return state()
     },
     pause() {
+      resumeAfterBoot = false; clearTimeout(resumeTimer)
       if (state() !== 'running') throw new Error(`cannot pause while ${state()}`)
       setState('paused')
       clearTimeout(timer)
@@ -427,6 +432,7 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
       return state()
     },
     stop() {
+      resumeAfterBoot = false; clearTimeout(resumeTimer)
       if (state() === 'stopped') return state()
       setState('stopped')
       clearTimeout(timer)
@@ -556,7 +562,26 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
       return rounds
     },
 
-    shutdown() { clearTimeout(timer); clearInterval(heartbeat) },
+    /**
+     * After a restart, resume what was running before it. Retries every minute until Chrome answers.
+     * A pause, stop or start by a person in the meantime cancels it: their choice wins.
+     */
+    async autoResume({ retryMs = 60_000 } = {}) {
+      if (!resumeAfterBoot) return state()
+      clearTimeout(resumeTimer)
+      if (state() !== 'paused') { resumeAfterBoot = false; return state() }
+      try {
+        await this.resume()
+        resumeAfterBoot = false
+        activity.success('automation_auto_resumed', 'Automation resumed automatically after the restart')
+      } catch (e) {
+        activity.warn('automation_resume_retry', `Could not resume after the restart (${maskError(e)}); trying again in ${Math.round(retryMs / 1000)}s`)
+        resumeTimer = setTimeout(() => this.autoResume({ retryMs }), retryMs)
+        resumeTimer.unref?.()
+      }
+      return state()
+    },
+    shutdown() { clearTimeout(timer); clearTimeout(resumeTimer); clearInterval(heartbeat) },
     _tick: async () => { await schedule(); while (running.size) await Promise.race([...running.values()].map(r => r.promise)) },
     _schedule: schedule,
     parseNeedsYou
