@@ -390,7 +390,7 @@ export function createSubmitTask({ db, vault, ai, chrome, gmail, company, listin
   function finishAlreadyListed(p, task, ctx, rawUrl, note) {
     // Only a public listing page counts as published. A dashboard / "waiting for approval" entry means the listing
     // exists but is not live: it is recorded as submitted, and the listing finder keeps looking for the public page.
-    let listingUrl = publicListingUrl(rawUrl)
+    let listingUrl = publicListingUrl(rawUrl, p.url)
     if (listingUrl && notLiveYet(note)) listingUrl = null
     db.transaction(() => {
       const sub = db.prepare(`UPDATE submissions SET listing_url = COALESCE(?, listing_url), submitted_at = COALESCE(submitted_at, ?), published_at = COALESCE(published_at, ?), updated_at = ? WHERE platform_id = ? RETURNING id`)
@@ -406,7 +406,7 @@ export function createSubmitTask({ db, vault, ai, chrome, gmail, company, listin
   }
 
   function finishComplete(p, task, ctx, pageUrl, rawListingUrl, note) {
-    const listingUrl = publicListingUrl(rawListingUrl) // a dashboard or "submitted" page is not the listing
+    const listingUrl = publicListingUrl(rawListingUrl, p.url) // a dashboard or "submitted" page is not the listing
     db.transaction(() => {
       db.prepare(`UPDATE submissions SET status = 'submitted', submission_url = ?, listing_url = COALESCE(?, listing_url), submitted_at = ?, account_id = ?, updated_at = ? WHERE platform_id = ?`)
         .run(pageUrl, listingUrl, now(), account(p.id)?.id ?? null, now(), p.id)

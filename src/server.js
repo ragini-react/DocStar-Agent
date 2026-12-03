@@ -72,6 +72,7 @@ mirrorPusher = !config.hosted && config.mirror.url && config.mirror.token
 const server = app.listen(config.port, config.host, () => {
   activity.info('server_started', `Dashboard on http://localhost:${config.port}`)
   mirrorPusher?.start()
+  if (!config.hosted) orchestrator.autoResume() // a restart never leaves the agent waiting for a Resume click
 })
 
 process.on('unhandledRejection', e => activity.error('unhandled', maskError(e)))

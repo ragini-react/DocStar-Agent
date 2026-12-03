@@ -23,7 +23,7 @@ export function createFollowUp({ db, activity, status, orchestrator, finder, bac
 
   /** Record a listing found on the platform: saved, platform published, open tasks ended, backlink checked. */
   async function recordFound(p, rawUrl, how) {
-    const url = publicListingUrl(rawUrl)
+    const url = publicListingUrl(rawUrl, p.url)
     if (!url) {
       activity.info('listing_not_public', `${p.name}: ${rawUrl} is not a public listing page; still looking`, { platformId: p.id })
       return false
