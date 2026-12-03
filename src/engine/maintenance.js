@@ -62,8 +62,9 @@ export function computeStatus(ev, { nofollowLive = true } = {}) {
     if (cur !== want) return { status: want, reason: counts ? 'a backlink check found the link live' : 'the link is nofollow only' }
     return null
   }
-  // A page that could not be read is no evidence of absence, unless the link was seen there before.
-  const absent = ev.listing_url && (ev.backlink_status === 'missing' || (ev.backlink_status === 'error' && ev.first_seen_at))
+  // A page that could not be read (5xx, timeout) is no evidence of absence, even for a link seen there before:
+  // only a page that answers without the link counts. The status stays as it was until a check reads the page.
+  const absent = ev.listing_url && ev.backlink_status === 'missing'
   if (absent) {
     const want = ev.first_seen_at ? 'backlink_lost' : 'no_backlink'
     if (cur === want) return null

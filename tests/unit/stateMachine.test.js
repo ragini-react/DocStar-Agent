@@ -147,6 +147,8 @@ test('reconcile computes status from evidence', () => {
   assert.equal(computeStatus({ status: 'submitted', backlink_status: 'live', is_dofollow: 1 }).status, 'live_backlink')
   assert.equal(computeStatus({ status: 'submitted', backlink_status: 'live', is_dofollow: 0 }, { nofollowLive: false }).status, 'no_backlink')
   assert.equal(computeStatus({ status: 'live_backlink', backlink_status: 'missing', first_seen_at: 'x', listing_url: 'u' }).status, 'backlink_lost')
+  // A page that failed to load (e.g. HTTP 502) is not a lost link.
+  assert.equal(computeStatus({ status: 'live_backlink', backlink_status: 'error', first_seen_at: 'x', listing_url: 'u', submission_status: 'published' }), null)
   assert.equal(computeStatus({ status: 'rejected', submission_status: 'published' }).status, 'published')
   assert.equal(computeStatus({ status: 'rejected', submission_status: 'approved' }), null) // a decision stays; only its sub-status is fixed
   assert.equal(computeStatus({ status: 'approved', activeTask: { state: 'needs_you', last_error: 'CAPTCHA' } }).status, 'needs_you')
