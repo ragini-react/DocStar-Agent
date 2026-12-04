@@ -106,9 +106,18 @@ export function createGtm({ db, root }) {
   return {
     importLeads, leads, update, summary, statuses: LEAD_STATUSES,
     /** Every outreach email with its sent record (null while it is ready to send). */
-    outreachEmails: () => db.prepare(`SELECT e.*, o.sent_at, o.message_id FROM gtm_emails e LEFT JOIN gtm_outreach o ON o.n = e.n AND o.kind = 'first' ORDER BY e.n`).all()
-      .map(r => ({ n: r.n, company: r.company, to: r.to_email, subject: r.subject, body: r.body, icp: r.icp, prepared: Boolean(r.prepared), role: r.role || 'support', contact_name: r.contact_name, html: r.html,
-        sent: r.sent_at ? { sent_at: r.sent_at, message_id: r.message_id } : null })),
+    outreachEmails: () => {
+      // Why an unsent email cannot go out (the sender refuses it): its address was already emailed, or it is on the
+      // do-not-email list. Shown instead of a Send button, so a click never fails without saying why.
+      const emailed = new Set(db.prepare('SELECT lower(to_email) e FROM gtm_outreach').all().map(r => r.e))
+      const hasSup = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'gtm_suppression'").get()
+      const suppressed = new Set(hasSup ? db.prepare('SELECT lower(value) v FROM gtm_suppression').all().map(r => r.v) : [])
+      const blocked = to => { const t = String(to || '').toLowerCase()
+        return emailed.has(t) ? 'This address was already emailed (for another company)' : suppressed.has(t) || suppressed.has(t.split('@')[1]) ? 'On the do-not-email list (bounced or unsubscribed)' : null }
+      return db.prepare(`SELECT e.*, o.sent_at, o.message_id FROM gtm_emails e LEFT JOIN gtm_outreach o ON o.n = e.n AND o.kind = 'first' ORDER BY e.n`).all()
+        .map(r => ({ n: r.n, company: r.company, to: r.to_email, subject: r.subject, body: r.body, icp: r.icp, prepared: Boolean(r.prepared), role: r.role || 'support', contact_name: r.contact_name, html: r.html,
+          sent: r.sent_at ? { sent_at: r.sent_at, message_id: r.message_id } : null, blocked: r.sent_at ? null : blocked(r.to_email) }))
+    },
     icps: () => readJson(path.join(dir, 'icps.json')) || [],
     channels: () => readJson(path.join(dir, 'channels.json')) || [],
     doc: name => (['email-drafts', 'messaging', 'email-templates', 'strategy'].includes(name) ? doc(name) : ''),
