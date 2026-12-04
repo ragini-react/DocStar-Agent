@@ -13,6 +13,7 @@
 // Never mirrored: platform passwords (only that an account has one), the Gmail connection's sealed ids
 // (integration_settings), verification links. The hosted copy runs no tasks of its own while it mirrors.
 import { createHash, randomBytes } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { hostname } from 'node:os'
 import { getSetting, now, numSetting, setSetting } from '../db/index.js'
 import { maskError } from '../security/mask.js'
@@ -390,8 +391,9 @@ export function createMirrorPusher({ db, activity, chrome, gmail, orchestrator, 
       else if (hash !== knownHash) { payload.base = knownHash; payload.delta = diffSnapshot(snap, known) }
       const res = await fetchImpl(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(payload),
+        // Gzipped: a full copy is ~17 MB of JSON (mostly outreach emails), past the hosted copy's body limit.
+        headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', Authorization: `Bearer ${token}` },
+        body: gzipSync(JSON.stringify(payload)),
         signal: AbortSignal.timeout(30_000)
       })
       const data = await res.json().catch(() => ({}))
