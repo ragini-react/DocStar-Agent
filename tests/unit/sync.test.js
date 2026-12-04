@@ -1,6 +1,7 @@
 // Part 2: the mirror as an ordered, idempotent change log; hosted changes tracked to "Applied" or "Failed: why";
 // agent offline then reconnecting with queued manual changes; manual completion on any platform.
 import { test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 import { buildSnapshot, indexSnapshot, stateHash, createMirrorPusher, createMirrorReceiver, describeCommand } from '../../src/sync/mirror.js'
 import { createManual } from '../../src/agent/manual.js'
@@ -15,7 +16,7 @@ function pair({ replay } = {}) {
   let online = true
   const fetchImpl = async (url, opts) => {
     if (!online) throw new Error('fetch failed')
-    const body = JSON.parse(opts.body)
+    const body = JSON.parse(gunzipSync(opts.body)) // the agent sends gzipped JSON
     sent.push(body)
     const r = receiver.receive(body)
     return { ok: !r.conflict, status: r.conflict ? 409 : 200, json: async () => r }

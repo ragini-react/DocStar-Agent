@@ -60,9 +60,10 @@ export function createApp({ config, db, vault, activity, gmail, chrome, orchestr
     next()
   })
   // Hosted: the Mac pushes its records here and collects the buttons pressed on this dashboard (src/sync/mirror.js).
-  // Its own bearer token, not a dashboard session; a larger body limit for the snapshot.
+  // Its own bearer token, not a dashboard session; a larger body limit for the snapshot (sent gzipped; the limit is
+  // on the unzipped JSON).
   if (mirror) {
-    app.post('/sync/push', express.json({ limit: '16mb' }), (req, res) => {
+    app.post('/sync/push', express.json({ limit: '64mb' }), (req, res) => {
       if (!safeEqual(req.get('authorization') || '', `Bearer ${mirror.token}`)) return res.status(401).json({ error: 'unauthorized' })
       try {
         const r = mirror.receive(req.body || {})
