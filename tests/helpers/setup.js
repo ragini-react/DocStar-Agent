@@ -9,6 +9,7 @@ import { createMaintenance } from '../../src/engine/maintenance.js'
 
 export function setup({ browser = false } = {}) {
   const db = openDb(':memory:', { log: () => {} })
+  db.prepare(`INSERT OR REPLACE INTO system_settings (key, value) VALUES ('run_window_enabled', '0')`).run() // tests run at any hour
   const activity = createActivityLog(db, { quiet: true })
   const status = createStatus({ db, activity })
   const chrome = { connect: async () => {} }
