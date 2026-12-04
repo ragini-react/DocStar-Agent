@@ -2,6 +2,7 @@
 // every write also needs the CSRF header and a same-origin request. Responses never carry a secret except the
 // one credential the operator explicitly reveals after typing the admin password again.
 import { createProfileGaps } from '../agent/profileGaps.js'
+import { windowState } from '../engine/runWindow.js'
 import express from 'express'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
@@ -145,6 +146,7 @@ export function createApp({ config, db, vault, activity, gmail, chrome, orchestr
     const expected = process.env.CRON_SECRET
     if (!expected || !safeEqual(req.get('authorization') || '', `Bearer ${expected}`)) return res.status(401).send('unauthorized')
     if (orchestrator.state() !== 'running') return res.send(`agent ${orchestrator.state()}: nothing run`)
+    if (!windowState(db).open) return res.send(`outside working hours: checked ${await agent.backlinks.runDue(10)} backlink(s)`)
     const rounds = await orchestrator.drain(230_000)
     const checked = await agent.backlinks.runDue(10)
     res.send(`ran ${rounds} queue round(s), checked ${checked} backlink(s); tasks ${JSON.stringify(orchestrator.counts())}`)
@@ -505,10 +507,11 @@ export function createApp({ config, db, vault, activity, gmail, chrome, orchestr
     max_signups_per_hour: [1, 10], max_signups_per_day: [1, 50], parallel_tasks: [1, 8], max_attempts: [1, 10], stale_minutes: [10, 240],
     backlink_recheck_live_hours: [6, 168], backlink_recheck_pending_hours: [1, 72], nofollow_counts_as_live: [0, 1],
     require_approval: [0, 1], auto_approve: [0, 1], auto_approve_min_score: [30, 100], min_quality_score: [30, 90], discovery_batch: [3, 20],
-    offline_alert_minutes: [5, 120]
+    offline_alert_minutes: [5, 120], run_window_enabled: [0, 1], run_window_start: [0, 23], run_window_end: [0, 23]
   }
   const DEFAULTS = { require_approval: 1, min_quality_score: 55, discovery_batch: 10, max_signups_per_day: 10, parallel_tasks: 3, max_attempts: 5, stale_minutes: 30,
-    backlink_recheck_live_hours: 24, backlink_recheck_pending_hours: 12, nofollow_counts_as_live: 1, auto_approve: 0, auto_approve_min_score: 65, offline_alert_minutes: 10, max_signups_per_hour: 3 }
+    backlink_recheck_live_hours: 24, backlink_recheck_pending_hours: 12, nofollow_counts_as_live: 1, auto_approve: 0, auto_approve_min_score: 65, offline_alert_minutes: 10, max_signups_per_hour: 3,
+    run_window_enabled: 1, run_window_start: 11, run_window_end: 16 }
   const settingValue = k => Number(getSetting(db, k, DEFAULTS[k]))
   const TEXT_SETTINGS = { summary_frequency: ['off', 'daily', 'weekly'] }
   const allSettings = () => ({ ...Object.fromEntries(Object.keys(SETTINGS).map(k => [k, settingValue(k)])), summary_frequency: getSetting(db, 'summary_frequency', 'weekly') })
