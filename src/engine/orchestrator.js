@@ -15,7 +15,6 @@ import { getSetting, now, numSetting, setSetting } from '../db/index.js'
 import { maskError } from '../security/mask.js'
 import { IN_PROGRESS, PAUSED, PROCESSED, canTransition, label } from './stateMachine.js'
 import { parseNeedsYou } from './status.js'
-import { windowState } from './runWindow.js'
 
 const REPROCESS = new Set(['qualify', 'prepare', 'submit'])
 
@@ -309,12 +308,6 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
     try {
       if (state() !== 'running') return
       recoverLeases()
-      const win = windowState(db)
-      if (!win.open) {
-        const key = `closed:${win.start}-${win.end}`
-        if (idleNoted !== key) { idleNoted = key; activity.info('outside_run_window', `Outside working hours (${win.start}:00–${win.end}:00 IST): new work starts at ${win.start}:00`) }
-        return
-      }
       const browserTypes = [...handlers.entries()].filter(([, h]) => h.policy.browser).map(([t]) => t)
       let started = 0
       // Round two runs only when the queue was empty and the idle hook queued new work (next step from the database).
@@ -349,8 +342,7 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
       scheduling = false
       if (state() === 'running') {
         const next = nextRunAt()
-        const closedFor = windowState(db).wait
-        const delay = closedFor ? Math.min(MAX_SLEEP_MS, closedFor + 1000) : next ? Math.max(50, Math.min(MAX_SLEEP_MS, Date.parse(next) - Date.now())) : MAX_SLEEP_MS
+        const delay = next ? Math.max(50, Math.min(MAX_SLEEP_MS, Date.parse(next) - Date.now())) : MAX_SLEEP_MS
         timer = setTimeout(schedule, chromeDownNoted ? Math.max(delay, 60_000) : delay)
         timer.unref?.()
       }
@@ -564,7 +556,6 @@ export function createOrchestrator({ db, activity, chrome, status, browser = tru
         await schedule()
         while (running.size) await Promise.race([...running.values()].map(r => r.promise))
         rounds++
-        if (!windowState(db).open) break
         const next = nextRunAt()
         if (!next || Date.parse(next) > Date.now()) break
       }

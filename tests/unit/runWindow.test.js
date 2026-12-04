@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { inWindow, msUntilOpen, windowState } from '../../src/engine/runWindow.js'
-import { setup, platformAt } from '../helpers/setup.js'
+import { createAutoSchedule, inWindow, lastSwitch, msUntilOpen } from '../../src/engine/runWindow.js'
+import { setup } from '../helpers/setup.js'
 
 const ist = (h, m = 0) => Date.parse(`2026-12-04T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`)
 const w = { start: 11, end: 16 }
@@ -20,19 +20,33 @@ test('waits until the next 11:00, today or tomorrow', () => {
   assert.equal(msUntilOpen(ist(12), w), 0)
 })
 
-test('outside working hours the queue starts nothing; switching the window off lets it run', async () => {
+test('the last scheduled switch: ON from 11:00, OFF from 16:00, the previous day OFF before 11:00', () => {
+  assert.deepEqual(lastSwitch(ist(12), w), { at: ist(11), on: true })
+  assert.deepEqual(lastSwitch(ist(17), w), { at: ist(16), on: false })
+  assert.deepEqual(lastSwitch(ist(9), w), { at: ist(16) - 86400_000, on: false })
+})
+
+test('switches ON and OFF once per scheduled time; a manual change in between is left alone', async () => {
   const s = setup()
   s.db.prepare(`UPDATE system_settings SET value = '1' WHERE key = 'run_window_enabled'`).run()
-  const h = new Date(Date.now() + 330 * 60_000).getUTCHours() // a window that excludes the current India hour
-  s.db.prepare(`INSERT OR REPLACE INTO system_settings (key, value) VALUES ('run_window_start', ?), ('run_window_end', ?)`).run(String((h + 1) % 24), String((h + 2) % 24))
-  assert.equal(windowState(s.db).open, false)
-  let runs = 0
-  s.orchestrator.register('qualify', async () => { runs++ })
-  s.orchestrator.enqueue(platformAt(s, 'discovered'), 'qualify')
-  s.run()
-  await s.orchestrator.drain(300)
-  assert.equal(runs, 0)
-  s.db.prepare(`UPDATE system_settings SET value = '0' WHERE key = 'run_window_enabled'`).run()
-  await s.orchestrator.drain(1000)
-  assert.equal(runs, 1)
+  const calls = []
+  const sched = createAutoSchedule({ db: s.db, activity: s.activity, apply: async on => calls.push(on), everyMs: 3600_000 })
+  sched.stop()
+  assert.equal(await sched.check(ist(11, 0)), true) // 11:00: ON
+  assert.equal(await sched.check(ist(13)), null) // a person's OFF at 12:00 holds: nothing at 13:00
+  assert.equal(await sched.check(ist(16, 1)), false) // 16:00: OFF
+  assert.equal(await sched.check(ist(20)), null) // a person's ON at 18:00 holds through the evening
+  assert.equal(await sched.check(ist(11) + 86400_000), true) // next day 11:00: ON
+  assert.deepEqual(calls, [true, false, true])
+})
+
+test('a switch that fails is tried again, and counts only once it works', async () => {
+  const s = setup()
+  s.db.prepare(`UPDATE system_settings SET value = '1' WHERE key = 'run_window_enabled'`).run()
+  let ok = false
+  const sched = createAutoSchedule({ db: s.db, activity: s.activity, apply: async () => { if (!ok) throw new Error('Chrome not ready') }, everyMs: 3600_000 })
+  sched.stop()
+  assert.equal(await sched.check(ist(11, 1)), null)
+  ok = true
+  assert.equal(await sched.check(ist(11, 2)), true)
 })

@@ -256,9 +256,9 @@
           <label>Minimum quality score to qualify <input name="min_quality_score" type="number" min="30" max="90" required></label>
           <label>Platforms per discovery run <input name="discovery_batch" type="number" min="3" max="20" required></label>
           <label>Alert when the agent is offline for (minutes) <input name="offline_alert_minutes" type="number" min="5" max="120" required></label>
-          <label>Only work during set hours <select name="run_window_enabled"><option value="1">Yes</option><option value="0">No, around the clock</option></select></label>
-          <label>Start new work from (hour, India time) <input name="run_window_start" type="number" min="0" max="23" required></label>
-          <label>Stop starting new work at (hour, India time) <input name="run_window_end" type="number" min="0" max="23" required></label>
+          <label>Switch ON and OFF automatically (you can still switch it by hand any time) <select name="run_window_enabled"><option value="1">Yes</option><option value="0">No, only by hand</option></select></label>
+          <label>Switch ON at (hour, India time) <input name="run_window_start" type="number" min="0" max="23" required></label>
+          <label>Switch OFF at (hour, India time) <input name="run_window_end" type="number" min="0" max="23" required></label>
           <label>Send a summary <select name="summary_frequency"><option value="weekly">Weekly (Mondays)</option><option value="daily">Daily</option><option value="off">Never</option></select></label>
           <h2>Approvals</h2>
           <label class="check"><input name="require_approval" type="checkbox"> Approvals on (master switch): nothing is registered or submitted without an approval</label>
