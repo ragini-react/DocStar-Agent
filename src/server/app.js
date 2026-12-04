@@ -2,7 +2,6 @@
 // every write also needs the CSRF header and a same-origin request. Responses never carry a secret except the
 // one credential the operator explicitly reveals after typing the admin password again.
 import { createProfileGaps } from '../agent/profileGaps.js'
-import { windowState } from '../engine/runWindow.js'
 import express from 'express'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
@@ -147,7 +146,6 @@ export function createApp({ config, db, vault, activity, gmail, chrome, orchestr
     const expected = process.env.CRON_SECRET
     if (!expected || !safeEqual(req.get('authorization') || '', `Bearer ${expected}`)) return res.status(401).send('unauthorized')
     if (orchestrator.state() !== 'running') return res.send(`agent ${orchestrator.state()}: nothing run`)
-    if (!windowState(db).open) return res.send(`outside working hours: checked ${await agent.backlinks.runDue(10)} backlink(s)`)
     const rounds = await orchestrator.drain(230_000)
     const checked = await agent.backlinks.runDue(10)
     res.send(`ran ${rounds} queue round(s), checked ${checked} backlink(s); tasks ${JSON.stringify(orchestrator.counts())}`)

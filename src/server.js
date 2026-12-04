@@ -25,6 +25,7 @@ import { createManual } from './agent/manual.js'
 import { attachNeedsYouNotifications, createTokens } from './alerts/notify.js'
 import { createReports } from './reports/summary.js'
 import { createKeepAwake } from './engine/keepAwake.js'
+import { createAutoSchedule } from './engine/runWindow.js'
 
 const config = loadConfig()
 const db = openDb(config.dbPath)
@@ -73,6 +74,18 @@ const server = app.listen(config.port, config.host, () => {
   activity.info('server_started', `Dashboard on http://localhost:${config.port}`)
   mirrorPusher?.start()
   if (!config.hosted) orchestrator.autoResume() // a restart never leaves the agent waiting for a Resume click
+  if (!config.hosted) setTimeout(() => autoSchedule?.check(), 5_000).unref() // a switch missed while the Mac was off
+})
+
+// Scheduled ON at the start hour and OFF at the end hour (Settings); a person's ON/OFF in between holds until the next.
+const autoSchedule = config.hosted ? null : createAutoSchedule({
+  db, activity,
+  async apply(on) {
+    db.prepare(`INSERT OR REPLACE INTO system_settings (key, value) VALUES ('outreach_autosend', ?)`).run(on ? '1' : '0')
+    const st = orchestrator.state()
+    if (on) { if (st === 'paused') await orchestrator.resume(); else if (st !== 'running') await orchestrator.start() }
+    else if (st === 'running') orchestrator.pause()
+  }
 })
 
 process.on('unhandledRejection', e => activity.error('unhandled', maskError(e)))

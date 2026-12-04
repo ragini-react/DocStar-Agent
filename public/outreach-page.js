@@ -23,7 +23,7 @@ async function load() {
   document.getElementById('list').innerHTML =
     `<h2>Ready to send (${ready.length})</h2>` + (ready.length ? ready.map(e => `<div class="card">${head(e)}${e.prepared ? '<div class="muted small">Found by the ICP search: read it before sending.</div>' : ''}${body(e)}` +
       (waiting.has(e.n) ? '<button disabled>Queued: the Mac is sending…</button>' : `<button class="primary" data-n="${e.n}" data-to="${esc(e.to)}">Send</button>`) + '</div>').join('') : '<p class="muted">Nothing waiting. Use "Find companies & prepare emails" in the Growth section.</p>') +
-    `<h2>Sent (${done.length})</h2>` + (done.length ? done.map(e => `<div class="card">${head(e)}<button class="done" disabled>Done</button> <span class="muted">sent ${esc(new Date(e.sent.sent_at).toLocaleString())}</span>${body(e)}</div>`).join('') : '<p class="muted">Nothing sent yet.</p>')
+    `<h2>Sent (${done.length})</h2>` + (done.length ? done.map(e => `<div class="card">${head(e)}<b class="sent-badge" style="color:#137333">✓ Sent</b> <span class="muted">${esc(new Date(e.sent.sent_at).toLocaleString())}</span>${body(e)}</div>`).join('') : '<p class="muted">Nothing sent yet.</p>')
   if (waiting.size) {
     // A queued send that failed on the Mac (e.g. Gmail refused it) comes back as a failed command: say why.
     try {
