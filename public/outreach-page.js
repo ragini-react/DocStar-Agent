@@ -18,11 +18,13 @@ async function load() {
   const sent = d.emails.filter(e => e.sent)
   for (const e of sent) waiting.delete(e.n)
   document.getElementById('hdr').textContent = `From: ${d.from} · ${sent.length} of ${d.emails.length} sent${d.enabled ? '' : ' · SENDING DISABLED'}`
-  const ready = d.emails.filter(e => !e.sent)
+  const ready = d.emails.filter(e => !e.sent && !e.blocked)
+  const blocked = d.emails.filter(e => !e.sent && e.blocked)
   const done = sent.sort((a, b) => b.sent.sent_at.localeCompare(a.sent.sent_at))
   document.getElementById('list').innerHTML =
     `<h2>Ready to send (${ready.length})</h2>` + (ready.length ? ready.map(e => `<div class="card">${head(e)}${e.prepared ? '<div class="muted small">Found by the ICP search: read it before sending.</div>' : ''}${body(e)}` +
       (waiting.has(e.n) ? '<button disabled>Queued: the Mac is sending…</button>' : `<button class="primary" data-n="${e.n}" data-to="${esc(e.to)}">Send</button>`) + '</div>').join('') : '<p class="muted">Nothing waiting. Use "Find companies & prepare emails" in the Growth section.</p>') +
+    (blocked.length ? `<h2>Cannot be sent (${blocked.length})</h2>` + blocked.map(e => `<div class="card">${head(e)}<b style="color:#b3261e">Not sendable:</b> ${esc(e.blocked)}${body(e)}</div>`).join('') : '') +
     `<h2>Sent (${done.length})</h2>` + (done.length ? done.map(e => `<div class="card">${head(e)}<b class="sent-badge" style="color:#137333">✓ Sent</b> <span class="muted">${esc(new Date(e.sent.sent_at).toLocaleString())}</span>${body(e)}</div>`).join('') : '<p class="muted">Nothing sent yet.</p>')
   if (waiting.size) {
     // A queued send that failed on the Mac (e.g. Gmail refused it) comes back as a failed command: say why.
